@@ -14,8 +14,8 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-var cs = builder.Configuration.GetConnectionString("Postgres")
-    ?? Environment.GetEnvironmentVariable("DATABASE_URL")
+var cs = Environment.GetEnvironmentVariable("DATABASE_URL")
+    ?? builder.Configuration.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Postgres.");
 builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(cs));
 
@@ -58,7 +58,15 @@ app.MapControllers();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.MigrateAsync();
-    await DbSeeder.SeedAsync(db);
+    try
+    {
+        await db.Database.MigrateAsync();
+        await DbSeeder.SeedAsync(db);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogCritical(ex,
+            "Database startup failed. Configure DATABASE_URL or ConnectionStrings:Postgres and verify that PostgreSQL is reachable.");
+    }
 }
 app.Run();
