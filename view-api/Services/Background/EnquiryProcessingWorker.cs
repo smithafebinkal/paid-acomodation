@@ -17,9 +17,9 @@ public sealed class EnquiryProcessingWorker(
                 using var scope = scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var processor = scope.ServiceProvider.GetRequiredService<IEnquiryProcessor>();
+                // && (e.RoomTypeInterest == null || e.BudgetRange == null))
                 var enquiries = await db.Enquiries
-                    .Where(e => e.Status == "New"
-                        && (e.RoomTypeInterest == null || e.BudgetRange == null))
+                    .Where(e => e.Status == "New" )                      
                     .OrderBy(e => e.CreatedAt)
                     .Take(25)
                     .ToListAsync(stoppingToken);
