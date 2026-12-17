@@ -247,6 +247,9 @@ namespace StarlingHome.Api.Migrations
                     b.Property<Vector>("Embedding")
                         .HasColumnType("vector(768)");
 
+                    b.Property<string>("EmbeddingSourceHash")
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 

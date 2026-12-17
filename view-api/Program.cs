@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Pgvector.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using StarlingHome.Api.Configuration;
 using StarlingHome.Api.Data;
 using StarlingHome.Api.Services;
@@ -47,7 +48,12 @@ builder.Services.Configure<AccommodationSearchOptions>(
     builder.Configuration.GetSection(AccommodationSearchOptions.SectionName));
 builder.Services.AddHttpClient<IEnquiryUnderstandingAgent, EnquiryUnderstandingAgent>();
 builder.Services.AddHttpClient<IEmailDraftGenerator, GeminiEmailDraftGenerator>();
-builder.Services.AddHttpClient<IEmbeddingService, GeminiEmbeddingService>();
+builder.Services.AddHttpClient<IEmbeddingService, GeminiEmbeddingService>((serviceProvider, httpClient) =>
+{
+    var options = serviceProvider.GetRequiredService<IOptions<GeminiOptions>>().Value;
+    var timeoutSeconds = options.TimeoutSeconds > 0 ? options.TimeoutSeconds : 60;
+    httpClient.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
+});
 builder.Services.AddScoped<IAccommodationEmbeddingService, AccommodationEmbeddingService>();
 builder.Services.AddScoped<IAccommodationSearchService, AccommodationSearchService>();
 builder.Services.AddScoped<EnquiryReplyAgent>();

@@ -3,6 +3,8 @@ using Microsoft.Extensions.Options;
 using Pgvector;
 using StarlingHome.Api.Data;
 using StarlingHome.Api.Models;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace StarlingHome.Api.Services.AI;
 
@@ -37,12 +39,18 @@ public sealed class AccommodationEmbeddingService(
         var processed = 0;
         var succeeded = 0;
         var failed = 0;
+        var roomTypesProcessed = 0;
+        var roomTypesSucceeded = 0;
+        var roomTypesFailed = 0;
+        var processedAccommodationIds = new HashSet<Guid>();
 
         while (true)
         {
             var accommodations = await db.Accommodations
                 .Include(x => x.RoomTypes)
-                .Where(x => x.Embedding == null || !x.IsPublished)
+                .Where(x =>
+                    (x.Embedding == null || !x.IsPublished || x.RoomTypes.Any()) &&
+                    !processedAccommodationIds.Contains(x.Id))
                 .OrderBy(x => x.Id)
                 .Take(configuredBatchSize)
                 .ToListAsync(cancellationToken);
@@ -53,37 +61,100 @@ public sealed class AccommodationEmbeddingService(
             }
 
             var embeddingsInBatch = 0;
+            var accommodationEmbeddingsInBatch = 0;
+            var roomTypeEmbeddingsInBatch = 0;
             foreach (var accommodation in accommodations)
             {
+                processedAccommodationIds.Add(accommodation.Id);
+                var roomTypesNeedingEmbedding = accommodation.RoomTypes
+                    .Where(x => x.Embedding == null ||
+                        x.EmbeddingSourceHash != ComputeHash(BuildRoomTypeDescription(accommodation, x)))
+                    .ToList();
+
+                var accommodationNeedsEmbedding =
+                    accommodation.Embedding == null ||
+                    !accommodation.IsPublished ||
+                    roomTypesNeedingEmbedding.Count > 0;
+
+                if (!accommodationNeedsEmbedding)
+                {
+                    continue;
+                }
+
                 processed++;
-                try
+                if (accommodation.Embedding == null ||
+                    !accommodation.IsPublished ||
+                    roomTypesNeedingEmbedding.Count > 0)
                 {
-                    var text = BuildDescription(accommodation, amenities);
-                    var values = await embeddingService.EmbedAsync(
-                        text,
-                        EmbeddingTaskType.RetrievalDocument,
-                        cancellationToken);
-
-                    if (values.Length != 768)
+                    try
                     {
-                        throw new InvalidOperationException(
-                            $"Embedding returned {values.Length} values; expected 768.");
-                    }
+                        var text = BuildDescription(accommodation, amenities);
+                        var values = await embeddingService.EmbedAsync(
+                            text,
+                            EmbeddingTaskType.RetrievalDocument,
+                            cancellationToken);
 
-                    accommodation.Embedding = new Vector(values);
-                    embeddingsInBatch++;
+                        if (values.Length != 768)
+                        {
+                            throw new InvalidOperationException(
+                                $"Embedding returned {values.Length} values; expected 768.");
+                        }
+
+                        accommodation.Embedding = new Vector(values);
+                        embeddingsInBatch++;
+                        accommodationEmbeddingsInBatch++;
+                        succeeded++;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        failed++;
+                        logger.LogError(
+                            "Accommodation embedding failed for accommodation {AccommodationId}: {ErrorType}",
+                            accommodation.Id,
+                            ex.GetType().Name);
+                    }
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+
+                foreach (var roomType in roomTypesNeedingEmbedding)
                 {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    failed++;
-                    logger.LogError(
-                        "Accommodation embedding failed for accommodation {AccommodationId}: {ErrorType}",
-                        accommodation.Id,
-                        ex.GetType().Name);
+                    roomTypesProcessed++;
+                    try
+                    {
+                        var text = BuildRoomTypeDescription(accommodation, roomType);
+                        var values = await embeddingService.EmbedAsync(
+                            text,
+                            EmbeddingTaskType.RetrievalDocument,
+                            cancellationToken);
+
+                        if (values.Length != 768)
+                        {
+                            throw new InvalidOperationException(
+                                $"Embedding returned {values.Length} values; expected 768.");
+                        }
+
+                        roomType.Embedding = new Vector(values);
+                        roomType.EmbeddingSourceHash = ComputeHash(text);
+                        roomTypesSucceeded++;
+                        roomTypeEmbeddingsInBatch++;
+                        embeddingsInBatch++;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        roomTypesFailed++;
+                        failed++;
+                        logger.LogError(
+                            "Room type embedding failed for room type {RoomTypeId}: {ErrorType}",
+                            roomType.Id,
+                            ex.GetType().Name);
+                    }
                 }
             }
 
@@ -95,7 +166,6 @@ public sealed class AccommodationEmbeddingService(
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
-                succeeded += embeddingsInBatch;
                 foreach (var accommodation in accommodations.Where(x => x.Embedding != null))
                 {
                     logger.LogInformation(
@@ -109,6 +179,8 @@ public sealed class AccommodationEmbeddingService(
             }
             catch (Exception ex)
             {
+                succeeded -= accommodationEmbeddingsInBatch;
+                roomTypesSucceeded -= roomTypeEmbeddingsInBatch;
                 failed += embeddingsInBatch;
                 logger.LogError(
                     "Failed to save accommodation embedding batch: {ErrorType}",
@@ -116,6 +188,11 @@ public sealed class AccommodationEmbeddingService(
                 foreach (var accommodation in accommodations)
                 {
                     accommodation.Embedding = null;
+                    foreach (var roomType in accommodation.RoomTypes)
+                    {
+                        roomType.Embedding = null;
+                        roomType.EmbeddingSourceHash = null;
+                    }
                 }
                 break;
             }
@@ -125,7 +202,31 @@ public sealed class AccommodationEmbeddingService(
             processed,
             succeeded,
             failed,
-            configuredBatchSize);
+            configuredBatchSize,
+            roomTypesProcessed,
+            roomTypesSucceeded,
+            roomTypesFailed);
+    }
+
+    private static string BuildRoomTypeDescription(
+        Accommodation accommodation,
+        RoomType roomType)
+    {
+        return string.Join(
+            Environment.NewLine,
+            $"Accommodation: {accommodation.Name}",
+            $"Location: {accommodation.Location}",
+            $"Room type: {roomType.Name}",
+            $"Description: {roomType.Description}",
+            $"Monthly rent: {roomType.MonthlyRent:0.##}",
+            $"Capacity: {roomType.TotalCapacity}",
+            $"Active: {roomType.IsActive}");
+    }
+
+    private static string ComputeHash(string text)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(text));
+        return Convert.ToHexString(hash);
     }
 
     private static string BuildDescription(

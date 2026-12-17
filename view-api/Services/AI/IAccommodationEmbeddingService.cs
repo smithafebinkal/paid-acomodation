@@ -4,7 +4,10 @@ public sealed record AccommodationEmbeddingIndexResult(
     int Processed,
     int Succeeded,
     int Failed,
-    int BatchSize);
+    int BatchSize,
+    int RoomTypesProcessed,
+    int RoomTypesSucceeded,
+    int RoomTypesFailed);
 
 public interface IAccommodationEmbeddingService
 {

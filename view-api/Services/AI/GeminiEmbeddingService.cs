@@ -31,7 +31,6 @@ public sealed class GeminiEmbeddingService(
         }
 
         var timeoutSeconds = _options.TimeoutSeconds > 0 ? _options.TimeoutSeconds : 60;
-        httpClient.Timeout = TimeSpan.FromSeconds(timeoutSeconds);
 
         var taskTypeName = taskType switch
         {
@@ -61,8 +60,10 @@ public sealed class GeminiEmbeddingService(
 
             if (!response.IsSuccessStatusCode)
             {
+                var errorDetail = ParseError(responseText);
                 throw new GeminiApiException(
-                    $"Gemini embedding returned {(int)response.StatusCode} ({response.ReasonPhrase}).",
+                    $"Gemini embedding returned {(int)response.StatusCode} ({response.ReasonPhrase})." +
+                    (string.IsNullOrWhiteSpace(errorDetail) ? string.Empty : $" {errorDetail}"),
                     (int)response.StatusCode);
             }
 
@@ -82,6 +83,24 @@ public sealed class GeminiEmbeddingService(
         {
             throw new GeminiApiException("Unable to reach the Gemini embedding service.", innerException: ex);
         }
+    }
+
+    private static string? ParseError(string responseText)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(responseText);
+            if (document.RootElement.TryGetProperty("error", out var error) &&
+                error.TryGetProperty("message", out var message))
+            {
+                return message.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
     }
 
     private static float[] ParseEmbedding(string responseText)
