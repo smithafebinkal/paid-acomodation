@@ -16,6 +16,7 @@ public class RoomType {
     public Accommodation? Accommodation { get; set; } public string Name { get; set; } = "";
     public string Description { get; set; } = ""; public decimal MonthlyRent { get; set; }
     public int TotalCapacity { get; set; } public bool IsActive { get; set; } = true;
+    public Vector? Embedding { get; set; }
 }
 public class Enquiry {
     public Guid Id { get; set; } = Guid.NewGuid(); public string GuestName { get; set; } = "";
