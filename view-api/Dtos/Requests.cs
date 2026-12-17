@@ -17,3 +17,12 @@ public record ConfirmBookingRequest([Range(0.01,10000000)] decimal Amount, strin
 public record AdminLoginRequest([Required] string Username, [Required] string Password);
 public record AdminLoginResponse(string AccessToken, DateTimeOffset ExpiresAt);
 public record ParseEnquiryRequest(string Message);
+public record AccommodationSearchRequest(
+    string Query,
+    string? Location,
+    string? RoomType,
+    decimal? MinimumBudget,
+    decimal? MaximumBudget,
+    DateOnly? CheckIn,
+    DateOnly? CheckOut,
+    int? ResultCount);

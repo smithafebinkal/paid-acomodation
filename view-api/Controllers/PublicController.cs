@@ -3,12 +3,16 @@ using Microsoft.EntityFrameworkCore;
 using StarlingHome.Api.Data;
 using StarlingHome.Api.Dtos;
 using StarlingHome.Api.Models;
+using StarlingHome.Api.Services;
+using StarlingHome.Api.Services.AI;
 using StarlingHome.Api.Services.Enquiry;
 namespace StarlingHome.Api.Controllers;
 
 [ApiController]
 [Route("api/accommodations")]
-public class AccommodationsController(AppDbContext db) : ControllerBase {
+public class AccommodationsController(
+    AppDbContext db,
+    IAccommodationSearchService searchService) : ControllerBase {
     [HttpGet] public async Task<IActionResult> GetAll() {
         var rows = await db.Accommodations.Where(a=>a.IsPublished).Select(a=>new {
             a.Id,a.Name,a.Slug,a.Description,a.Address,a.Location,a.Phone,a.Email,a.MonthlyFrom,
@@ -22,6 +26,42 @@ public class AccommodationsController(AppDbContext db) : ControllerBase {
             RoomTypes=a.RoomTypes.Where(r=>r.IsActive).Select(r=>new {r.Id,r.Name,r.Description,r.MonthlyRent,r.TotalCapacity})
         }).FirstOrDefaultAsync();
         return row is null ? NotFound() : Ok(row);
+    }
+
+    [HttpPost("search")]
+    public async Task<IActionResult> Search(
+        AccommodationSearchRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Query))
+        {
+            return BadRequest(new { message = "Query is required." });
+        }
+
+        try
+        {
+            var results = await searchService.SearchAsync(
+                request.Query,
+                new AccommodationSearchFilters(
+                    request.Location,
+                    request.RoomType,
+                    request.MinimumBudget,
+                    request.MaximumBudget,
+                    request.CheckIn,
+                    request.CheckOut,
+                    request.ResultCount),
+                cancellationToken);
+            return Ok(results);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (GeminiApiException)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway,
+                new { message = "The embedding service request failed." });
+        }
     }
 }
 

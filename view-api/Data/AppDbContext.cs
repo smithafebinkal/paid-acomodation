@@ -12,8 +12,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.HasPostgresExtension("vector");
         b.Entity<Accommodation>().HasIndex(x => x.Slug).IsUnique();
         b.Entity<Accommodation>().Property(x => x.MonthlyFrom).HasPrecision(12,2);
+        b.Entity<Accommodation>().Property(x => x.Embedding).HasColumnType("vector(768)");
+        b.Entity<Accommodation>()
+            .HasIndex(x => x.Embedding)
+            .HasMethod("hnsw")
+            .HasOperators("vector_cosine_ops")
+            .HasStorageParameter("m", 16)
+            .HasStorageParameter("ef_construction", 64);
         b.Entity<RoomType>().Property(x => x.MonthlyRent).HasPrecision(12,2);
         b.Entity<RoomType>().HasOne(x => x.Accommodation).WithMany(x => x.RoomTypes).HasForeignKey(x => x.AccommodationId);
         b.Entity<Enquiry>().HasIndex(x => x.CreatedAt);

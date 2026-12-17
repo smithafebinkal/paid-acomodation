@@ -16,4 +16,5 @@ public sealed record EnquiryReplyContext(
     string? RoomTypeInterest,
     string? BudgetRange,
     string Requirements,
-    string Status);
+    string Status,
+    string PropertyInformation);

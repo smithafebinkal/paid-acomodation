@@ -49,6 +49,7 @@ Admin (send `Authorization: Bearer <token>`):
 - `POST /api/admin/auth/login`
 - `GET /api/admin/enquiries`
 - `PUT /api/admin/enquiries/{id}`
+- `POST /api/admin/enquiries/{id}/draft-reply` (drafts replies using published room details and knowledge documents)
 - `GET /api/admin/bookings`
 - `PUT /api/admin/bookings/{id}/confirm`
 

@@ -1,3 +1,5 @@
+using Pgvector;
+
 namespace StarlingHome.Api.Models;
 public class Accommodation {
     public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = "";
@@ -6,6 +8,7 @@ public class Accommodation {
     public string? Phone { get; set; } public string? Email { get; set; }
     public decimal MonthlyFrom { get; set; } public bool IsPublished { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Vector? Embedding { get; set; }
     public List<RoomType> RoomTypes { get; set; } = [];
 }
 public class RoomType {

@@ -24,12 +24,18 @@ public sealed class GeminiEmailDraftGenerator(
             Write a polite, concise accommodation enquiry reply for {{context.GuestName}}.
             Return only JSON with "subject" and "body" string properties.
             Do not invent availability, prices, or dates.
+            Answer the guest's questions using only the property information below.
+            Distinguish room-specific features from shared facilities. If the information
+            does not answer a question, say that the team can confirm it; do not guess.
 
             Guest email: {{context.GuestEmail}}
             Room interest: {{context.RoomTypeInterest ?? "Not specified"}}
             Budget: {{context.BudgetRange ?? "Not specified"}}
             Requirements: {{context.Requirements}}
             Current enquiry status: {{context.Status}}
+
+            Property information:
+            {{(string.IsNullOrWhiteSpace(context.PropertyInformation) ? "No property information is available." : context.PropertyInformation)}}
             """;
         var body = new
         {

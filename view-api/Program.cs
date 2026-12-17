@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Pgvector.EntityFrameworkCore;
 using StarlingHome.Api.Configuration;
 using StarlingHome.Api.Data;
 using StarlingHome.Api.Services;
@@ -17,7 +18,7 @@ builder.Services.AddSwaggerGen();
 var cs = Environment.GetEnvironmentVariable("DATABASE_URL")
     ?? builder.Configuration.GetConnectionString("Postgres")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Postgres.");
-builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(cs));
+builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(cs, npgsql => npgsql.UseVector()));
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("Configure Jwt:Key (32+ characters).");
@@ -40,8 +41,15 @@ var origins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
 builder.Services.AddCors(o => o.AddPolicy("Website", p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
 builder.Services.Configure<GeminiOptions>(
     builder.Configuration.GetSection(GeminiOptions.SectionName));
+builder.Services.Configure<AccommodationEmbeddingOptions>(
+    builder.Configuration.GetSection(AccommodationEmbeddingOptions.SectionName));
+builder.Services.Configure<AccommodationSearchOptions>(
+    builder.Configuration.GetSection(AccommodationSearchOptions.SectionName));
 builder.Services.AddHttpClient<IEnquiryUnderstandingAgent, EnquiryUnderstandingAgent>();
 builder.Services.AddHttpClient<IEmailDraftGenerator, GeminiEmailDraftGenerator>();
+builder.Services.AddHttpClient<IEmbeddingService, GeminiEmbeddingService>();
+builder.Services.AddScoped<IAccommodationEmbeddingService, AccommodationEmbeddingService>();
+builder.Services.AddScoped<IAccommodationSearchService, AccommodationSearchService>();
 builder.Services.AddScoped<EnquiryReplyAgent>();
 builder.Services.AddScoped<IEnquiryProcessor, EnquiryProcessor>();
 builder.Services.AddScoped<IRoomAvailabilityService, RoomAvailabilityService>();
